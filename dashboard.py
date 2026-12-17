@@ -1,110 +1,81 @@
-import os
+import streamlit as st
 import pandas as pd
 import psycopg2
-import streamlit as st
+import os
 from dotenv import load_dotenv
 
-load_dotenv()
+load_dotenv(override=True)
 
-# Page configuration
-st.set_page_config(
-    page_title="Server Hardware Price Comparison",
-    page_icon="💻",
-    layout="wide"
-)
+st.header("Dell PowerEdge Server Catalog")
 
-st.title("💻 Server Hardware Price Comparison")
-st.write("Product price analysis using Python and PostgreSQL")
-
-
-# Connect to PostgreSQL
 @st.cache_data(ttl=300)
-def load_data():
-
-    connection = psycopg2.connect(
-        host=os.getenv("DB_HOST"),
-        port=int(os.getenv("DB_PORT", "5432")),
-        database=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-        sslmode="require"
-    )
+def load_dell_servers():
+    conn = psycopg2.connect(os.getenv("DATABASE_URL"))
 
     try:
         query = """
-            SELECT product_name, price, currency, website
-            FROM products
-            ORDER BY price ASC
+        SELECT
+            product_name,
+            processor,
+            memory,
+            storage,
+            form_factor,
+            price,
+            product_url
+        FROM dell_servers
+        ORDER BY product_name
         """
 
-        with connection.cursor() as cursor:
-            cursor.execute(query)
-            rows = cursor.fetchall()
-            columns = [desc[0] for desc in cursor.description]
-
-        return pd.DataFrame(rows, columns=columns)
+        return pd.read_sql_query(query, conn)
 
     finally:
-        connection.close()
+        conn.close()
 
+df = load_dell_servers()
 
-try:
-    # Load product data
-    df = load_data()
+st.metric("Total Dell Servers", len(df))
 
-    if df.empty:
-        st.warning("No products found in the database.")
-        st.stop()
+# Processor filter
+processor_filter = st.selectbox(
+    "Filter by Processor",
+    ["All", "AMD", "Intel"]
+)
 
-    df["price"] = pd.to_numeric(df["price"])
-
-    # Product overview
-    st.subheader("📊 Product Overview")
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("Total Products", len(df))
-    col2.metric("Lowest Price", f"£{df['price'].min():.2f}")
-    col3.metric("Highest Price", f"£{df['price'].max():.2f}")
-
-    # Search products
-    st.subheader("🔍 Search Products")
-
-    search = st.text_input("Enter product name")
-
-    filtered_df = df[
-        df["product_name"].str.contains(
-            search,
+if processor_filter != "All":
+    df = df[
+        df["processor"].str.contains(
+            processor_filter,
             case=False,
-            na=False,
-            regex=False
+            na=False
         )
     ]
 
-    # Reset index to start from 1
-    display_df = filtered_df.reset_index(drop=True)
+# Form factor filter
+form_factors = sorted(
+    df["form_factor"].dropna().unique()
+)
 
-    display_df.index = display_df.index + 1
+selected_form = st.selectbox(
+    "Filter by Form Factor",
+    ["All"] + form_factors
+)
 
-    # Display filtered product count
-    st.write(f"Showing {len(display_df)} products")
+if selected_form != "All":
+    df = df[df["form_factor"] == selected_form]
 
-    # Display product table
-    st.dataframe(
-        display_df,
-        use_container_width=True
-    )
+st.subheader("Dell Server Specifications")
 
-    # Price comparison chart
-    st.subheader("📈 Top 10 Cheapest Products")
-
-    cheapest = df.nsmallest(10, "price")
-
-    st.bar_chart(
-        cheapest.set_index("product_name")["price"]
-    )
-
-except Exception:
-    st.error(
-        "Unable to load product data. Check your database connection."
-    )
+st.dataframe(
+    df,
+    hide_index=True,
+    width="stretch",
+    column_config={
+        "product_url": st.column_config.LinkColumn(
+            "Dell Product Page"
+        ),
+        "price": st.column_config.NumberColumn(
+            "Price",
+            format="%.2f"
+        )
+    }
+)
