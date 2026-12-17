@@ -1,43 +1,18 @@
 from bs4 import BeautifulSoup
-from pathlib import Path
 
-# Locate HTML file
-file_path = Path(__file__).parent / "dell_ssd.html"
+with open("dell_ssd.html", "r", encoding="utf-8") as file:
+    soup = BeautifulSoup(file, "html.parser")
 
-print("Starting Dell SSD Scraper...")
-
-# Check file existence
-if not file_path.exists():
-    print("ERROR: dell_ssd.html not found!")
-    raise SystemExit(1)
-
-# Read HTML
-with open(file_path, "r", encoding="utf-8") as file:
-    html = file.read()
-
-# Parse HTML
-soup = BeautifulSoup(html, "html.parser")
-
-# Find products
-products = soup.select(".product")
+products = soup.select("div.product")
 
 print("Products found:", len(products))
 
-if not products:
-    print("No products found. Check the HTML class names.")
-
-# Extract product information
 for product in products:
-
     name = product.select_one("h2")
-    part_number = product.select_one(".part-number")
-    price = product.select_one(".price")
+    part = product.select_one("span.part-number")
+    price = product.select_one("span.price")
 
-    if not all([name, part_number, price]):
-        print("Skipping product with missing information.")
-        continue
-
-    print("Product:", name.get_text(strip=True))
-    print("Dell Part Number:", part_number.get_text(strip=True))
-    print("Price:", price.get_text(strip=True))
-    print("----------------------------")
+    print("Name:", name.get_text(strip=True) if name else "N/A")
+    print("Part Number:", part.get_text(strip=True) if part else "N/A")
+    print("Price:", price.get_text(strip=True) if price else "N/A")
+    print("----------------------")
